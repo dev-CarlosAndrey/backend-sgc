@@ -65,6 +65,28 @@ class WhatsAppAutoReplyServiceTest {
     }
 
     @Test
+    void numeroNaoAutorizado_respondeQueNaoPodeAbrir() {
+        when(sender.isConfigured()).thenReturn(true);
+        when(intakeService.open(any(), eq("558899999999"), eq("Maria")))
+                .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.notAuthorized());
+
+        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(sender).sendText(eq("558899999999"), contains("não está autorizado"));
+    }
+
+    @Test
+    void limiteDeFrequencia_respondeComOLimite() {
+        when(sender.isConfigured()).thenReturn(true);
+        when(intakeService.open(any(), eq("558899999999"), eq("Maria")))
+                .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.rateLimited(5));
+
+        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(sender).sendText(eq("558899999999"), contains("5 chamados na última hora"));
+    }
+
+    @Test
     void comandoValido_criaOsEConfirma() {
         when(sender.isConfigured()).thenReturn(true);
         SectorResponseDTO sector = mock(SectorResponseDTO.class);

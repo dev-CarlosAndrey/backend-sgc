@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import br.com.fpo.sgc.common.security.ChannelActor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -369,13 +370,9 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         }
     }
 
-    // Usuário autenticado na requisição; "SYSTEM" quando não há (mesmo critério do AuditLogServiceImpl).
+    // Mesmo critério do AuditLogServiceImpl: usuário autenticado, remetente do WhatsApp ou "SYSTEM".
     private String currentUser() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getName())) {
-            return "SYSTEM";
-        }
-        return auth.getName();
+        return ChannelActor.resolve();
     }
 
     @Override

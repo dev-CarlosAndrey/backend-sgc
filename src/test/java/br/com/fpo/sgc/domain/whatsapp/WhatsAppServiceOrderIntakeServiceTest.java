@@ -1,5 +1,7 @@
 package br.com.fpo.sgc.domain.whatsapp;
 
+import br.com.fpo.sgc.domain.serviceorder.ServiceOrderRepository;
+import br.com.fpo.sgc.domain.user.UserRepository;
 import br.com.fpo.sgc.domain.asset.Asset;
 import br.com.fpo.sgc.domain.asset.AssetRepository;
 import br.com.fpo.sgc.domain.location.sector.Sector;
@@ -27,6 +29,8 @@ class WhatsAppServiceOrderIntakeServiceTest {
     private AssetRepository assetRepository;
     private UserService userService;
     private ServiceOrderService serviceOrderService;
+    private UserRepository userRepository;
+    private ServiceOrderRepository serviceOrderRepository;
     private WhatsAppServiceOrderIntakeService intakeService;
 
     private final Sector sector = Sector.builder().id(2L).name("TI").build();
@@ -38,9 +42,65 @@ class WhatsAppServiceOrderIntakeServiceTest {
         assetRepository = mock(AssetRepository.class);
         userService = mock(UserService.class);
         serviceOrderService = mock(ServiceOrderService.class);
-        intakeService = new WhatsAppServiceOrderIntakeService(sectorRepository, assetRepository, userService, serviceOrderService);
+        userRepository = mock(UserRepository.class);
+        serviceOrderRepository = mock(ServiceOrderRepository.class);
+        intakeService = intake(false, 5);
 
         when(userService.findOrCreateByPhone("558899999999", "Maria")).thenReturn(requester);
+    }
+
+    private WhatsAppServiceOrderIntakeService intake(boolean registeredOnly, int maxPerHour) {
+        return new WhatsAppServiceOrderIntakeService(sectorRepository, assetRepository, userService,
+                serviceOrderService, userRepository, serviceOrderRepository, registeredOnly, maxPerHour);
+    }
+
+    @Test
+    void somenteCadastrados_numeroDesconhecido_naoAbreENaoCadastra() {
+        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.empty());
+        WhatsAppServiceOrderCommand command = new WhatsAppServiceOrderCommand("TI", null, "Notebook não liga");
+
+        var result = intake(true, 5).open(command, "558899999999", "Maria");
+
+        assertInstanceOf(WhatsAppServiceOrderIntakeService.IntakeResult.NotAuthorized.class, result);
+        verify(userService, never()).findOrCreateByPhone(any(), any());
+        verifyNoInteractions(serviceOrderService, sectorRepository);
+    }
+
+    @Test
+    void somenteCadastrados_numeroCadastradoEAtivo_abreReaproveitandoOUsuario() {
+        User cadastrado = User.builder().id(9L).name("Maria").active(true).build();
+        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(cadastrado));
+        when(sectorRepository.findByNameIgnoreCaseAndActiveTrue("TI")).thenReturn(Optional.of(sector));
+        when(serviceOrderService.create(any(), eq(ServiceOrderChannel.WHATSAPP))).thenReturn(mock(ServiceOrderResponseDTO.class));
+        WhatsAppServiceOrderCommand command = new WhatsAppServiceOrderCommand("TI", null, "Notebook não liga");
+
+        var result = intake(true, 5).open(command, "558899999999", "Maria");
+
+        assertInstanceOf(WhatsAppServiceOrderIntakeService.IntakeResult.Success.class, result);
+        verify(userService, never()).findOrCreateByPhone(any(), any());
+    }
+
+    @Test
+    void somenteCadastrados_usuarioInativo_naoAbre() {
+        User inativo = User.builder().id(9L).name("Maria").active(false).build();
+        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(inativo));
+
+        var result = intake(true, 5).open(new WhatsAppServiceOrderCommand("TI", null, "x"), "558899999999", "Maria");
+
+        assertInstanceOf(WhatsAppServiceOrderIntakeService.IntakeResult.NotAuthorized.class, result);
+    }
+
+    @Test
+    void limiteDeFrequenciaAtingido_naoAbre() {
+        User cadastrado = User.builder().id(9L).name("Maria").active(true).build();
+        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(cadastrado));
+        when(serviceOrderRepository.countByRequesterIdAndChannelAndCreatedAtGreaterThanEqual(
+                eq(9L), eq(ServiceOrderChannel.WHATSAPP), any())).thenReturn(5L);
+
+        var result = intakeService.open(new WhatsAppServiceOrderCommand("TI", null, "x"), "558899999999", "Maria");
+
+        assertInstanceOf(WhatsAppServiceOrderIntakeService.IntakeResult.RateLimited.class, result);
+        verifyNoInteractions(serviceOrderService);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package br.com.fpo.sgc.domain.whatsapp;
 
+import br.com.fpo.sgc.common.security.ChannelActor;
 import br.com.fpo.sgc.domain.notification.WhatsAppNotificationSender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,13 +33,15 @@ public class WhatsAppAutoReplyService {
             return;
         }
         try {
-            String reply = WhatsAppServiceOrderCommand.parse(text)
-                    .<String>map(command -> replyFor(intakeService.open(command, fromPhoneNumber, displayName)))
-                    .or(() -> WhatsAppServiceOrderStatusQueryCommand.parse(text)
-                            .map(command -> replyFor(statusQueryService.query(command, fromPhoneNumber))))
-                    .or(() -> WhatsAppServiceOrderRatingCommand.parse(text)
-                            .map(command -> replyFor(ratingService.rate(command, fromPhoneNumber))))
-                    .orElseGet(WhatsAppMessageTemplates::welcomeMessage);
+            // Auditoria e histórico registram o remetente, não "SYSTEM" (RN11).
+            String reply = ChannelActor.callAs(ChannelActor.whatsApp(fromPhoneNumber, displayName), () ->
+                    WhatsAppServiceOrderCommand.parse(text)
+                            .<String>map(command -> replyFor(intakeService.open(command, fromPhoneNumber, displayName)))
+                            .or(() -> WhatsAppServiceOrderStatusQueryCommand.parse(text)
+                                    .map(command -> replyFor(statusQueryService.query(command, fromPhoneNumber))))
+                            .or(() -> WhatsAppServiceOrderRatingCommand.parse(text)
+                                    .map(command -> replyFor(ratingService.rate(command, fromPhoneNumber))))
+                            .orElseGet(WhatsAppMessageTemplates::welcomeMessage));
 
             whatsAppNotificationSender.sendText(fromPhoneNumber, reply);
         } catch (Exception e) {
@@ -57,6 +60,10 @@ public class WhatsAppAutoReplyService {
                     WhatsAppMessageTemplates.sectorNotFoundMessage(sectorNotFound.sectorName());
             case WhatsAppServiceOrderIntakeService.IntakeResult.AssetNotFound assetNotFound ->
                     WhatsAppMessageTemplates.assetNotFoundMessage(assetNotFound.tagNumber());
+            case WhatsAppServiceOrderIntakeService.IntakeResult.NotAuthorized ignored ->
+                    WhatsAppMessageTemplates.notAuthorizedMessage();
+            case WhatsAppServiceOrderIntakeService.IntakeResult.RateLimited rateLimited ->
+                    WhatsAppMessageTemplates.rateLimitedMessage(rateLimited.maxPerHour());
         };
     }
 

@@ -72,6 +72,20 @@ final class WhatsAppMessageTemplates {
                 %s""".formatted(tagNumber, OPEN_FORMAT_EXAMPLE);
     }
 
+    static String notAuthorizedMessage() {
+        return """
+                🔒 Este número não está autorizado a abrir chamados.
+
+                Procure a coordenação ou o setor de TI da FPO para cadastrar seu telefone no sistema.""";
+    }
+
+    static String rateLimitedMessage(int maxPerHour) {
+        return """
+                ⏳ Você já abriu %d chamados na última hora.
+
+                Aguarde um pouco antes de abrir outro, ou envie "Status" para acompanhar os que já estão abertos.""".formatted(maxPerHour);
+    }
+
     static String serviceOrderCreatedMessage(Long serviceOrderId, String sectorName, boolean hasAsset) {
         String assetLine = hasAsset ? "\nBem vinculado ao chamado." : "";
         return """
