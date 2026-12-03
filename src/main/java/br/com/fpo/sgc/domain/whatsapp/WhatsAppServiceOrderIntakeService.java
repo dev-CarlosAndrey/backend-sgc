@@ -19,6 +19,7 @@ import br.com.fpo.sgc.domain.serviceorder.dto.ServiceOrderResponseDTO;
 import br.com.fpo.sgc.domain.user.User;
 import br.com.fpo.sgc.domain.user.UserService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -62,9 +63,14 @@ class WhatsAppServiceOrderIntakeService {
         this.maxOrdersPerHour = maxOrdersPerHour;
     }
 
-    @Transactional
+    // Limite por hora sem condição de corrida: a linha do usuário é travada (FOR UPDATE) antes da contagem,
+    // então mensagens simultâneas do mesmo número entram em fila e cada uma conta as OS já gravadas pelas
+    // anteriores. READ_COMMITTED faz a contagem enxergar esses commits (no REPEATABLE READ padrão do MySQL ela
+    // leria uma foto antiga). Telefone novo: a chave única do e-mail sintético serializa a criação do usuário;
+    // as mensagens perdedoras falham e são repetidas pelo WhatsAppAutoReplyService, já caindo na trava.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     IntakeResult open(WhatsAppServiceOrderCommand command, String fromPhone, String displayName) {
-        Optional<User> known = userRepository.findByPhone(fromPhone);
+        Optional<User> known = userRepository.findByPhoneForUpdate(fromPhone);
         if (registeredOnly && known.filter(user -> Boolean.TRUE.equals(user.getActive())).isEmpty()) {
             return IntakeResult.notAuthorized();
         }
