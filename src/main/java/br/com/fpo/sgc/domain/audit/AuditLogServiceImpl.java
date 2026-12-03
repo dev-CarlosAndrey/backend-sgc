@@ -1,12 +1,11 @@
 package br.com.fpo.sgc.domain.audit;
 
+import br.com.fpo.sgc.common.security.ChannelActor;
 import br.com.fpo.sgc.common.util.SearchTerm;
 import br.com.fpo.sgc.domain.audit.dto.AuditLogResponseDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,14 +29,10 @@ public class AuditLogServiceImpl implements AuditLogService {
         auditLogRepository.save(auditLog);
     }
 
-    // Responsável = usuário autenticado na requisição; "SYSTEM" quando não há usuário logado.
-    // O parâmetro performedBy de log(...) é ignorado (os services passavam o nome do registro afetado).
+    // Responsável = usuário autenticado; no WhatsApp, o remetente identificado; "SYSTEM" nos demais casos
+    // (ChannelActor). O parâmetro performedBy de log(...) é ignorado (os services passavam o nome do registro).
     private String currentUser() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getName())) {
-            return "SYSTEM";
-        }
-        return auth.getName();
+        return ChannelActor.resolve();
     }
 
     @Override
