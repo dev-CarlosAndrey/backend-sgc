@@ -6,6 +6,7 @@ import br.com.fpo.sgc.domain.serviceorder.ServiceOrderChannel;
 import br.com.fpo.sgc.domain.serviceorder.ServiceOrderPriority;
 import br.com.fpo.sgc.domain.serviceorder.ServiceOrderStatus;
 import br.com.fpo.sgc.domain.user.dto.UserResponseDTO;
+import br.com.fpo.sgc.domain.user.dto.UserSummaryDTO;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -18,7 +19,7 @@ public record ServiceOrderResponseDTO(
         ServiceOrderPriority priority,
         ServiceOrderChannel channel,
         UserResponseDTO requester,
-        UserResponseDTO technician,
+        UserSummaryDTO technician,
         AssetResponseDTO asset,
         SectorResponseDTO sector,
         String solutionDetails,

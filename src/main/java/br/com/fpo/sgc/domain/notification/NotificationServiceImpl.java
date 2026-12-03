@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -109,15 +110,12 @@ public class NotificationServiceImpl implements NotificationService {
             return;
         }
         Notification whatsappAttempt = matches.get(0);
-        if (whatsappAttempt.getDeliveryStatus() == NotificationStatus.FAILED) {
-            // A Meta pode reenviar o mesmo evento: o fallback já foi tratado.
+        String detail = "Falha informada pela Meta após o envio" + (errorDetail != null ? ": " + errorDetail : "");
+        if (notificationRepository.markSentAsFailed(
+                whatsappAttempt.getId(), truncate(detail, MAX_ERROR_LENGTH), Instant.now()) == 0) {
+            // A Meta pode reenviar o mesmo evento (inclusive ao mesmo tempo): o fallback já foi tratado.
             return;
         }
-
-        String detail = "Falha informada pela Meta após o envio" + (errorDetail != null ? ": " + errorDetail : "");
-        whatsappAttempt.setDeliveryStatus(NotificationStatus.FAILED);
-        whatsappAttempt.setErrorMessage(truncate(detail, MAX_ERROR_LENGTH));
-        notificationRepository.save(whatsappAttempt);
 
         ServiceOrder serviceOrder = whatsappAttempt.getServiceOrder();
         User recipient = whatsappAttempt.getRecipient();

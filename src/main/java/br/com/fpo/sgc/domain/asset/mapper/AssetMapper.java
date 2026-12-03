@@ -52,7 +52,7 @@ public class AssetMapper {
                 asset.getStatus(),
                 sectorMapper.toDTO(asset.getSector(), 0, 0),
                 asset.getCategory() != null ? assetCategoryMapper.toDTO(asset.getCategory()) : null,
-                asset.getResponsible() != null ? employeeMapper.toDTO(asset.getResponsible()) : null,
+                employeeMapper.toSummaryDTO(asset.getResponsible()),
                 asset.getAcquisitionDate(),
                 asset.getAcquisitionValue(),
                 asset.getConservationState(),

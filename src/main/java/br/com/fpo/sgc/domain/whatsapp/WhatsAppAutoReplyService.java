@@ -3,6 +3,8 @@ package br.com.fpo.sgc.domain.whatsapp;
 import br.com.fpo.sgc.domain.notification.WhatsAppNotificationSender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -21,28 +23,70 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class WhatsAppAutoReplyService {
 
+    private static final int MAX_OPEN_ATTEMPTS = 3;
+
     private final WhatsAppNotificationSender whatsAppNotificationSender;
     private final WhatsAppServiceOrderIntakeService intakeService;
     private final WhatsAppServiceOrderStatusQueryService statusQueryService;
     private final WhatsAppServiceOrderRatingService ratingService;
+    private final WhatsAppInboundMessageRegistry inboundMessageRegistry;
 
     @Async
-    public void handleIncomingMessage(String fromPhoneNumber, String displayName, String text) {
+    public void handleIncomingMessage(String messageId, String fromPhoneNumber, String displayName, String text) {
         if (!whatsAppNotificationSender.isConfigured()) {
             return;
         }
+        String reply;
         try {
-            String reply = WhatsAppServiceOrderCommand.parse(text)
-                    .<String>map(command -> replyFor(intakeService.open(command, fromPhoneNumber, displayName)))
-                    .or(() -> WhatsAppServiceOrderStatusQueryCommand.parse(text)
-                            .map(command -> replyFor(statusQueryService.query(command, fromPhoneNumber))))
-                    .or(() -> WhatsAppServiceOrderRatingCommand.parse(text)
-                            .map(command -> replyFor(ratingService.rate(command, fromPhoneNumber))))
-                    .orElseGet(WhatsAppMessageTemplates::welcomeMessage);
+            reply = process(fromPhoneNumber, displayName, text);
+        } catch (Exception e) {
+            log.error("Falha ao processar mensagem {} do WhatsApp de {}", messageId, fromPhoneNumber, e);
+            releaseForRedelivery(messageId);
+            reply = WhatsAppMessageTemplates.processingFailedMessage();
+        }
 
+        // Separado do processamento: se só a resposta falhar, a OS já foi aberta e a mensagem não pode ser
+        // liberada para novo processamento (abriria uma OS duplicada).
+        try {
             whatsAppNotificationSender.sendText(fromPhoneNumber, reply);
         } catch (Exception e) {
-            log.warn("Falha ao processar/responder mensagem do WhatsApp de {}: {}", fromPhoneNumber, e.getMessage());
+            log.warn("Falha ao responder mensagem do WhatsApp de {}: {}", fromPhoneNumber, e.getMessage());
+        }
+    }
+
+    private String process(String fromPhoneNumber, String displayName, String text) {
+        return WhatsAppServiceOrderCommand.parse(text)
+                .<String>map(command -> replyFor(openWithRetry(command, fromPhoneNumber, displayName)))
+                .or(() -> WhatsAppServiceOrderStatusQueryCommand.parse(text)
+                        .map(command -> replyFor(statusQueryService.query(command, fromPhoneNumber))))
+                .or(() -> WhatsAppServiceOrderRatingCommand.parse(text)
+                        .map(command -> replyFor(ratingService.rate(command, fromPhoneNumber))))
+                .orElseGet(WhatsAppMessageTemplates::welcomeMessage);
+    }
+
+    // Mensagens simultâneas de um telefone novo disputam a criação do mesmo usuário (chave única do e-mail):
+    // só uma vence. A transação perdedora foi desfeita por inteiro, então basta repetir em uma nova, que já
+    // enxerga o usuário criado. O mesmo vale para deadlock/lock timeout.
+    private WhatsAppServiceOrderIntakeService.IntakeResult openWithRetry(
+            WhatsAppServiceOrderCommand command, String fromPhoneNumber, String displayName) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return intakeService.open(command, fromPhoneNumber, displayName);
+            } catch (DataIntegrityViolationException | ConcurrencyFailureException e) {
+                if (attempt >= MAX_OPEN_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("Conflito ao abrir OS pelo WhatsApp para {} (tentativa {}/{}): repetindo",
+                        fromPhoneNumber, attempt, MAX_OPEN_ATTEMPTS);
+            }
+        }
+    }
+
+    private void releaseForRedelivery(String messageId) {
+        try {
+            inboundMessageRegistry.release(messageId);
+        } catch (Exception e) {
+            log.warn("Não foi possível liberar a mensagem {} do WhatsApp: {}", messageId, e.getMessage());
         }
     }
 

@@ -36,4 +36,15 @@ public class WhatsAppInboundMessageRegistry {
             return false;
         }
     }
+
+    /**
+     * Desfaz o registro de uma mensagem cujo processamento falhou, para que um reenvio da Meta não seja
+     * ignorado. Exclusão física de propósito (exceção ao soft delete): é um registro técnico, e a linha
+     * inativa continuaria ocupando a chave única do id.
+     */
+    public void release(String messageId) {
+        if (messageId != null && !messageId.isBlank()) {
+            repository.deleteByMessageId(messageId);
+        }
+    }
 }

@@ -107,7 +107,8 @@ Todo erro de negócio/validação/recurso-não-encontrado retorna um corpo `Prob
 
 | Situação | HTTP status | `type` |
 |---|---|---|
-| Recurso não encontrado (`EntityNotFoundException`) | 404 | `.../errors/not-found` |
+| Recurso não encontrado (`EntityNotFoundException`) ou rota inexistente (desde 2026-12-01; antes respondia 500) | 404 | `.../errors/not-found` |
+| Método HTTP não suportado pela rota (desde 2026-12-01; antes respondia 500) | 405 | `.../errors/method-not-allowed`, com header `Allow` |
 | Violação de regra de negócio (`BusinessException`, ex.: duplicidade) | 400 | `.../errors/business-error` |
 | Arquivo de upload maior que o permitido | 400 | `.../errors/file-too-large` |
 | Parâmetro de rota/query com tipo inválido (data mal formatada, valor de enum inexistente) | 400 | `.../errors/invalid-parameter`, `title: "Parâmetro Inválido"`, `detail` cita o nome do parâmetro |
@@ -414,7 +415,7 @@ Nas tabelas abaixo, **Auth** indica o requisito de acesso: `Autenticado` (qualqu
   "status": "AVAILABLE | IN_USE | IN_MAINTENANCE | DISCARDED",
   "sector": { /* SectorResponseDTO */ },
   "category": { /* AssetCategoryResponseDTO | null */ },
-  "responsible": { /* EmployeeResponseDTO | null */ },
+  "responsible": { /* EmployeeSummaryDTO | null */ },
   "acquisitionDate": "2025-01-10 | null",
   "acquisitionValue": 1500.00,
   "conservationState": "NEW | GOOD | REGULAR | BAD | UNSERVICEABLE | null",
@@ -423,6 +424,8 @@ Nas tabelas abaixo, **Auth** indica o requisito de acesso: `Autenticado` (qualqu
   "createdAt": "2026-09-21T12:00:00Z"
 }
 ```
+
+**`EmployeeSummaryDTO`** (desde 2026-12-01, LGPD): `{ "id": 5, "name": "string", "position": "string | null", "sectorId": 2, "sectorName": "string | null" }` — sem CPF, matrícula, e-mail e telefone. O cadastro completo só sai em `/employees` (`ADMIN`).
 
 ### 6.8 Categorias de bem — `/api/v1/asset-categories`
 
@@ -541,7 +544,7 @@ O corpo é o **laudo em texto puro** (`Content-Type: text/plain`), sem aspas e s
   "priority": "LOW | MEDIUM | HIGH | URGENT",
   "channel": "PANEL | WHATSAPP",
   "requester": { /* UserResponseDTO */ },
-  "technician": { /* UserResponseDTO | null */ },
+  "technician": { /* UserSummaryDTO | null */ },
   "asset": { /* AssetResponseDTO | null */ },
   "sector": { /* SectorResponseDTO */ },
   "solutionDetails": "string | null",
@@ -552,6 +555,8 @@ O corpo é o **laudo em texto puro** (`Content-Type: text/plain`), sem aspas e s
   "rating": 5
 }
 ```
+
+**`UserSummaryDTO`** (desde 2026-12-01, LGPD): `{ "id": 5, "name": "string", "role": "TECHNICIAN" }` — o técnico vem sem e-mail nem telefone. O `requester` continua `UserResponseDTO`: `ADMIN`/`TECHNICIAN` precisam do contato para atender e `USER` só vê o próprio.
 
 `rating` (desde 2026-11-02): nota de 1 a 5 dada pelo solicitante pelo WhatsApp depois da conclusão (`Nota #<id> <nota>`, ver 6.17); `null` enquanto não avaliada. Só existe para OS `RESOLVED`, é dada uma única vez e não tem endpoint no painel.
 
