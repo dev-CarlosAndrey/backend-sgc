@@ -165,7 +165,7 @@ class WhatsAppWebhookControllerTest {
         controller.receive(sign(MENSAGEM_RECEBIDA), MENSAGEM_RECEBIDA);
 
         verify(autoReplyService).handleIncomingMessage(
-                eq("558899999999"), eq("Maria"), eq("Quero abrir um chamado"));
+                eq("wamid.abc"), eq("558899999999"), eq("Maria"), eq("Quero abrir um chamado"));
     }
 
     @Test

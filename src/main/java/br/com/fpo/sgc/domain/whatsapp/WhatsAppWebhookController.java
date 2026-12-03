@@ -108,7 +108,8 @@ public class WhatsAppWebhookController {
                     }
                     String body = message.text() != null ? message.text().body() : null;
                     log.info("Mensagem recebida no WhatsApp de {} ({}): {}", message.from(), message.type(), body);
-                    autoReplyService.handleIncomingMessage(message.from(), displayNameOf(message.from(), value.contacts()), body);
+                    autoReplyService.handleIncomingMessage(message.id(), message.from(),
+                            displayNameOf(message.from(), value.contacts()), body);
                 }
                 for (WhatsAppWebhookPayload.MessageStatus status : orEmpty(value.statuses())) {
                     log.info("Atualização de status no WhatsApp: mensagem {} -> {} (destinatário {})",

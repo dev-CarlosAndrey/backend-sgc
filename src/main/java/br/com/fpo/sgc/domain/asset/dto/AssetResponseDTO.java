@@ -3,7 +3,7 @@ package br.com.fpo.sgc.domain.asset.dto;
 import br.com.fpo.sgc.domain.asset.AssetConservationState;
 import br.com.fpo.sgc.domain.asset.AssetStatus;
 import br.com.fpo.sgc.domain.asset.category.dto.AssetCategoryResponseDTO;
-import br.com.fpo.sgc.domain.employee.dto.EmployeeResponseDTO;
+import br.com.fpo.sgc.domain.employee.dto.EmployeeSummaryDTO;
 import br.com.fpo.sgc.domain.location.sector.dto.SectorResponseDTO;
 
 import java.math.BigDecimal;
@@ -20,7 +20,7 @@ public record AssetResponseDTO(
         AssetStatus status,
         SectorResponseDTO sector,
         AssetCategoryResponseDTO category,
-        EmployeeResponseDTO responsible,
+        EmployeeSummaryDTO responsible,
         LocalDate acquisitionDate,
         BigDecimal acquisitionValue,
         AssetConservationState conservationState,

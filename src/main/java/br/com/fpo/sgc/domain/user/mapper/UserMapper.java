@@ -3,6 +3,7 @@ package br.com.fpo.sgc.domain.user.mapper;
 import br.com.fpo.sgc.domain.user.User;
 import br.com.fpo.sgc.domain.user.dto.UserRequestDTO;
 import br.com.fpo.sgc.domain.user.dto.UserResponseDTO;
+import br.com.fpo.sgc.domain.user.dto.UserSummaryDTO;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -37,5 +38,11 @@ public class UserMapper {
                 user.getActive(),
                 user.getCreatedAt()
         );
+    }
+
+    public UserSummaryDTO toSummaryDTO(User user) {
+        if (user == null) return null;
+
+        return new UserSummaryDTO(user.getId(), user.getName(), user.getRole());
     }
 }

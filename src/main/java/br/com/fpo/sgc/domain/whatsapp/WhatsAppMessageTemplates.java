@@ -80,6 +80,10 @@ final class WhatsAppMessageTemplates {
                 A equipe de manutenção foi notificada. Para acompanhar, envie: Status #%d""".formatted(serviceOrderId, sectorName, assetLine, serviceOrderId);
     }
 
+    static String processingFailedMessage() {
+        return "❌ Não consegui processar sua mensagem agora. Por favor, tente enviar novamente em alguns minutos.";
+    }
+
     static String noServiceOrderHistoryMessage() {
         return """
                 Não encontrei nenhum chamado seu por aqui ainda.

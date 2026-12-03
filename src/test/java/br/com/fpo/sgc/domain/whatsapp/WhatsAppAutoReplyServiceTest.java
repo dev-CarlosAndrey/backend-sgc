@@ -4,6 +4,7 @@ import br.com.fpo.sgc.domain.location.sector.dto.SectorResponseDTO;
 import br.com.fpo.sgc.domain.notification.WhatsAppNotificationSender;
 import br.com.fpo.sgc.domain.serviceorder.dto.ServiceOrderResponseDTO;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,14 +19,16 @@ class WhatsAppAutoReplyServiceTest {
     private final WhatsAppNotificationSender sender = mock(WhatsAppNotificationSender.class);
     private final WhatsAppServiceOrderIntakeService intakeService = mock(WhatsAppServiceOrderIntakeService.class);
     private final WhatsAppServiceOrderStatusQueryService statusQueryService = mock(WhatsAppServiceOrderStatusQueryService.class);
+    private final WhatsAppInboundMessageRegistry registry = mock(WhatsAppInboundMessageRegistry.class);
     private final WhatsAppServiceOrderRatingService ratingService = mock(WhatsAppServiceOrderRatingService.class);
-    private final WhatsAppAutoReplyService service = new WhatsAppAutoReplyService(sender, intakeService, statusQueryService, ratingService);
+    private final WhatsAppAutoReplyService service = new WhatsAppAutoReplyService(
+            sender, intakeService, statusQueryService, ratingService, registry);
 
     @Test
     void mensagemForaDoFormato_respondeComBoasVindas() {
         when(sender.isConfigured()).thenReturn(true);
 
-        service.handleIncomingMessage("558899999999", "Maria", "oi, bom dia");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "oi, bom dia");
 
         verify(sender).sendText(eq("558899999999"), contains("Abrir OS"));
         verifyNoInteractions(intakeService);
@@ -38,7 +41,7 @@ class WhatsAppAutoReplyServiceTest {
         when(statusQueryService.query(any(), eq("558899999999")))
                 .thenReturn(WhatsAppServiceOrderStatusQueryService.StatusQueryResult.noHistory());
 
-        service.handleIncomingMessage("558899999999", "Maria", "Status");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "Status");
 
         verify(sender).sendText(eq("558899999999"), contains("Não encontrei nenhum chamado seu"));
         verifyNoInteractions(intakeService);
@@ -59,7 +62,7 @@ class WhatsAppAutoReplyServiceTest {
         when(statusQueryService.query(eq(new WhatsAppServiceOrderStatusQueryCommand(42L)), eq("558899999999")))
                 .thenReturn(WhatsAppServiceOrderStatusQueryService.StatusQueryResult.single(so));
 
-        service.handleIncomingMessage("558899999999", "Maria", "Status #42");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "Status #42");
 
         verify(sender).sendText(eq("558899999999"), contains("#42"));
     }
@@ -76,7 +79,7 @@ class WhatsAppAutoReplyServiceTest {
         when(intakeService.open(any(), eq("558899999999"), eq("Maria")))
                 .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.success(so));
 
-        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
 
         verify(sender).sendText(eq("558899999999"), contains("#42"));
     }
@@ -87,7 +90,7 @@ class WhatsAppAutoReplyServiceTest {
         when(intakeService.open(any(), eq("558899999999"), eq("Maria")))
                 .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.sectorNotFound("TI"));
 
-        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
 
         verify(sender).sendText(eq("558899999999"), contains("TI"));
     }
@@ -98,7 +101,7 @@ class WhatsAppAutoReplyServiceTest {
         when(intakeService.open(any(), eq("558899999999"), eq("Maria")))
                 .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.assetNotFound("PAT-999"));
 
-        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO + "\nBem: PAT-999");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO + "\nBem: PAT-999");
 
         verify(sender).sendText(eq("558899999999"), contains("PAT-999"));
     }
@@ -107,18 +110,62 @@ class WhatsAppAutoReplyServiceTest {
     void semWhatsAppConfigurado_naoTentaEnviarNemProcessar() {
         when(sender.isConfigured()).thenReturn(false);
 
-        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
 
         verify(sender, never()).sendText(anyString(), anyString());
         verifyNoInteractions(intakeService);
     }
 
     @Test
-    void falhaAoAbrirOsOuEnviar_naoPropagaExcecao() {
+    void falhaAoAbrirOs_avisaAPessoaELiberaAMensagemParaReenvio() {
         when(sender.isConfigured()).thenReturn(true);
         when(intakeService.open(any(), anyString(), anyString())).thenThrow(new RuntimeException("falha de banco"));
 
-        service.handleIncomingMessage("558899999999", "Maria", COMANDO_VALIDO);
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(intakeService, times(1)).open(any(), anyString(), anyString());
+        verify(registry).release("wamid.1");
+        verify(sender).sendText(eq("558899999999"), contains("Não consegui processar"));
+    }
+
+    // Duas mensagens simultâneas de um telefone novo disputam a criação do usuário; a que perde repete.
+    @Test
+    void conflitoDeConcorrenciaAoAbrirOs_repeteEConfirma() {
+        when(sender.isConfigured()).thenReturn(true);
+        when(intakeService.open(any(), anyString(), anyString()))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"))
+                .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.sectorNotFound("TI"));
+
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(intakeService, times(2)).open(any(), anyString(), anyString());
+        verify(registry, never()).release(any());
+        verify(sender).sendText(eq("558899999999"), contains("TI"));
+    }
+
+    @Test
+    void conflitoPersistente_desisteAposTresTentativas() {
+        when(sender.isConfigured()).thenReturn(true);
+        when(intakeService.open(any(), anyString(), anyString()))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(intakeService, times(3)).open(any(), anyString(), anyString());
+        verify(registry).release("wamid.1");
+    }
+
+    // A OS já foi aberta: liberar a mensagem aqui abriria uma segunda OS em um reenvio.
+    @Test
+    void falhaSoNoEnvioDaResposta_naoLiberaAMensagem() {
+        when(sender.isConfigured()).thenReturn(true);
+        when(intakeService.open(any(), anyString(), anyString()))
+                .thenReturn(WhatsAppServiceOrderIntakeService.IntakeResult.sectorNotFound("TI"));
+        when(sender.sendText(anyString(), anyString())).thenThrow(new RuntimeException("Graph API fora"));
+
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", COMANDO_VALIDO);
+
+        verify(registry, never()).release(any());
     }
 
     @Test
@@ -127,7 +174,7 @@ class WhatsAppAutoReplyServiceTest {
         when(ratingService.rate(any(), eq("558899999999")))
                 .thenReturn(new WhatsAppServiceOrderRatingService.RatingResult.Success(12L, 5));
 
-        service.handleIncomingMessage("558899999999", "Maria", "Nota #12 5");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "Nota #12 5");
 
         verify(sender).sendText(eq("558899999999"), contains("Obrigado"));
     }
@@ -137,7 +184,7 @@ class WhatsAppAutoReplyServiceTest {
         when(sender.isConfigured()).thenReturn(true);
         when(ratingService.rate(any(), any())).thenReturn(new WhatsAppServiceOrderRatingService.RatingResult.InvalidFormat());
 
-        service.handleIncomingMessage("558899999999", "Maria", "Nota 9");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "Nota 9");
 
         verify(sender).sendText(eq("558899999999"), contains("Nota #<número>"));
     }
@@ -148,7 +195,7 @@ class WhatsAppAutoReplyServiceTest {
         when(ratingService.rate(any(), any()))
                 .thenReturn(new WhatsAppServiceOrderRatingService.RatingResult.Rejected("Este chamado já foi avaliado."));
 
-        service.handleIncomingMessage("558899999999", "Maria", "Nota #12 5");
+        service.handleIncomingMessage("wamid.1", "558899999999", "Maria", "Nota #12 5");
 
         verify(sender).sendText(eq("558899999999"), contains("já foi avaliado"));
     }

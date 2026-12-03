@@ -15,6 +15,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class NotificationServiceImplTest {
@@ -139,24 +141,26 @@ class NotificationServiceImplTest {
                 .providerMessageId("wamid.123").subject("Assunto").messageBody("Mensagem").build();
         when(repository.findByProviderMessageIdFetchingOrderAndRecipient("wamid.123", NotificationChannel.WHATSAPP))
                 .thenReturn(List.of(enviada));
+        when(repository.markSentAsFailed(eq(9L), contains("131047"), any())).thenReturn(1);
 
         service(true, whatsapp, email).handleAsyncDeliveryFailure("wamid.123", "131047 Re-engagement message");
 
-        assertEquals(NotificationStatus.FAILED, enviada.getDeliveryStatus());
-        assertTrue(enviada.getErrorMessage().contains("131047"));
+        verify(repository).markSentAsFailed(eq(9L), contains("131047"), any());
         verify(email).send(user, "Assunto", "Mensagem", ServiceOrderStatus.IN_PROGRESS);
-        List<Notification> records = saved(2);
-        assertEquals(NotificationChannel.EMAIL, records.get(1).getChannel());
-        assertEquals(NotificationStatus.SENT, records.get(1).getDeliveryStatus());
+        List<Notification> records = saved(1);
+        assertEquals(NotificationChannel.EMAIL, records.get(0).getChannel());
+        assertEquals(NotificationStatus.SENT, records.get(0).getDeliveryStatus());
     }
 
+    // Lida ainda como SENT, mas outro evento simultâneo já fez a transição (UPDATE condicional devolve 0).
     @Test
     void falhaAssincronaRepetida_naoReenviaDeNovo() {
-        Notification jaFalhou = Notification.builder().serviceOrder(order).recipient(user)
-                .channel(NotificationChannel.WHATSAPP).deliveryStatus(NotificationStatus.FAILED).attempt(1)
+        Notification jaFalhou = Notification.builder().id(9L).serviceOrder(order).recipient(user)
+                .channel(NotificationChannel.WHATSAPP).deliveryStatus(NotificationStatus.SENT).attempt(1)
                 .providerMessageId("wamid.123").messageBody("Mensagem").build();
         when(repository.findByProviderMessageIdFetchingOrderAndRecipient("wamid.123", NotificationChannel.WHATSAPP))
                 .thenReturn(List.of(jaFalhou));
+        when(repository.markSentAsFailed(any(), any(), any())).thenReturn(0);
 
         service(true, whatsapp, email).handleAsyncDeliveryFailure("wamid.123", "erro");
 

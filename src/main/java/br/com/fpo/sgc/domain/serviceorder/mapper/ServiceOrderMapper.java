@@ -44,7 +44,7 @@ public class ServiceOrderMapper {
                 so.getPriority(),
                 so.getChannel(),
                 userMapper.toDTO(so.getRequester()),
-                so.getTechnician() != null ? userMapper.toDTO(so.getTechnician()) : null,
+                userMapper.toSummaryDTO(so.getTechnician()),
                 so.getAsset() != null ? assetMapper.toDTO(so.getAsset()) : null,
                 sectorMapper.toDTO(so.getSector(), 0, 0),
                 so.getSolutionDetails(),

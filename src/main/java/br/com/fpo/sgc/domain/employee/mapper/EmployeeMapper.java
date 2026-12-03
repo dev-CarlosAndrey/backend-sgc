@@ -4,6 +4,7 @@ import br.com.fpo.sgc.domain.company.Company;
 import br.com.fpo.sgc.domain.employee.Employee;
 import br.com.fpo.sgc.domain.employee.dto.EmployeeRequestDTO;
 import br.com.fpo.sgc.domain.employee.dto.EmployeeResponseDTO;
+import br.com.fpo.sgc.domain.employee.dto.EmployeeSummaryDTO;
 import br.com.fpo.sgc.domain.location.sector.Sector;
 import org.springframework.stereotype.Component;
 
@@ -44,6 +45,18 @@ public class EmployeeMapper {
                 employee.getSector() != null ? employee.getSector().getId() : null,
                 employee.getSector() != null ? employee.getSector().getName() : null,
                 employee.getCreatedAt()
+        );
+    }
+
+    public EmployeeSummaryDTO toSummaryDTO(Employee employee) {
+        if (employee == null) return null;
+
+        return new EmployeeSummaryDTO(
+                employee.getId(),
+                employee.getName(),
+                employee.getPosition(),
+                employee.getSector() != null ? employee.getSector().getId() : null,
+                employee.getSector() != null ? employee.getSector().getName() : null
         );
     }
 
