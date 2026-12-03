@@ -14,6 +14,10 @@ import java.util.Optional;
 
 @Repository
 public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long> {
+
+    // Limite de frequência das aberturas pelo WhatsApp (WhatsAppServiceOrderIntakeService).
+    long countByRequesterIdAndChannelAndCreatedAtGreaterThanEqual(Long requesterId, ServiceOrderChannel channel, Instant since);
+
     Page<ServiceOrder> findByActiveTrue(Pageable pageable);
     Page<ServiceOrder> findByStatusAndActiveTrue(ServiceOrderStatus status, Pageable pageable);
     Page<ServiceOrder> findByRequesterIdAndActiveTrue(Long requesterId, Pageable pageable);

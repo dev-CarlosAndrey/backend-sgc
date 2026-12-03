@@ -1,5 +1,6 @@
 package br.com.fpo.sgc.domain.whatsapp;
 
+import br.com.fpo.sgc.common.security.ChannelActor;
 import br.com.fpo.sgc.domain.notification.WhatsAppNotificationSender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +39,9 @@ public class WhatsAppAutoReplyService {
         }
         String reply;
         try {
-            reply = process(fromPhoneNumber, displayName, text);
+            // Auditoria e histórico registram o remetente, não "SYSTEM" (RN11).
+            reply = ChannelActor.callAs(ChannelActor.whatsApp(fromPhoneNumber, displayName),
+                    () -> process(fromPhoneNumber, displayName, text));
         } catch (Exception e) {
             log.error("Falha ao processar mensagem {} do WhatsApp de {}", messageId, fromPhoneNumber, e);
             releaseForRedelivery(messageId);
@@ -101,6 +104,10 @@ public class WhatsAppAutoReplyService {
                     WhatsAppMessageTemplates.sectorNotFoundMessage(sectorNotFound.sectorName());
             case WhatsAppServiceOrderIntakeService.IntakeResult.AssetNotFound assetNotFound ->
                     WhatsAppMessageTemplates.assetNotFoundMessage(assetNotFound.tagNumber());
+            case WhatsAppServiceOrderIntakeService.IntakeResult.NotAuthorized ignored ->
+                    WhatsAppMessageTemplates.notAuthorizedMessage();
+            case WhatsAppServiceOrderIntakeService.IntakeResult.RateLimited rateLimited ->
+                    WhatsAppMessageTemplates.rateLimitedMessage(rateLimited.maxPerHour());
         };
     }
 

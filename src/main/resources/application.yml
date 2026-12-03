@@ -55,6 +55,10 @@ whatsapp:
     business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID:defina_no_ambiente}
     webhook-verify-token: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:defina_no_ambiente}
     app-secret: ${WHATSAPP_APP_SECRET:defina_no_ambiente}
+  # Abertura de chamados pelo WhatsApp: só números cadastrados (recomendado em produção) e limite por hora.
+  intake:
+    registered-only: ${WHATSAPP_INTAKE_REGISTERED_ONLY:false}
+    max-orders-per-hour: ${WHATSAPP_INTAKE_MAX_ORDERS_PER_HOUR:5}
 
 # Configuração do SendGrid (fallback de notificação por e-mail quando o WhatsApp falhar)
 sendgrid:
