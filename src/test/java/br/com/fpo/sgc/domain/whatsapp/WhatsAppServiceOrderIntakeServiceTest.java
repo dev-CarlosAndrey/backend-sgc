@@ -56,7 +56,7 @@ class WhatsAppServiceOrderIntakeServiceTest {
 
     @Test
     void somenteCadastrados_numeroDesconhecido_naoAbreENaoCadastra() {
-        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.empty());
+        when(userRepository.findByPhoneForUpdate("558899999999")).thenReturn(Optional.empty());
         WhatsAppServiceOrderCommand command = new WhatsAppServiceOrderCommand("TI", null, "Notebook não liga");
 
         var result = intake(true, 5).open(command, "558899999999", "Maria");
@@ -69,7 +69,7 @@ class WhatsAppServiceOrderIntakeServiceTest {
     @Test
     void somenteCadastrados_numeroCadastradoEAtivo_abreReaproveitandoOUsuario() {
         User cadastrado = User.builder().id(9L).name("Maria").active(true).build();
-        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(cadastrado));
+        when(userRepository.findByPhoneForUpdate("558899999999")).thenReturn(Optional.of(cadastrado));
         when(sectorRepository.findByNameIgnoreCaseAndActiveTrue("TI")).thenReturn(Optional.of(sector));
         when(serviceOrderService.create(any(), eq(ServiceOrderChannel.WHATSAPP))).thenReturn(mock(ServiceOrderResponseDTO.class));
         WhatsAppServiceOrderCommand command = new WhatsAppServiceOrderCommand("TI", null, "Notebook não liga");
@@ -83,7 +83,7 @@ class WhatsAppServiceOrderIntakeServiceTest {
     @Test
     void somenteCadastrados_usuarioInativo_naoAbre() {
         User inativo = User.builder().id(9L).name("Maria").active(false).build();
-        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(inativo));
+        when(userRepository.findByPhoneForUpdate("558899999999")).thenReturn(Optional.of(inativo));
 
         var result = intake(true, 5).open(new WhatsAppServiceOrderCommand("TI", null, "x"), "558899999999", "Maria");
 
@@ -93,7 +93,7 @@ class WhatsAppServiceOrderIntakeServiceTest {
     @Test
     void limiteDeFrequenciaAtingido_naoAbre() {
         User cadastrado = User.builder().id(9L).name("Maria").active(true).build();
-        when(userRepository.findByPhone("558899999999")).thenReturn(Optional.of(cadastrado));
+        when(userRepository.findByPhoneForUpdate("558899999999")).thenReturn(Optional.of(cadastrado));
         when(serviceOrderRepository.countByRequesterIdAndChannelAndCreatedAtGreaterThanEqual(
                 eq(9L), eq(ServiceOrderChannel.WHATSAPP), any())).thenReturn(5L);
 
@@ -101,6 +101,23 @@ class WhatsAppServiceOrderIntakeServiceTest {
 
         assertInstanceOf(WhatsAppServiceOrderIntakeService.IntakeResult.RateLimited.class, result);
         verifyNoInteractions(serviceOrderService);
+    }
+
+    // A contagem precisa vir depois da trava; uma leitura sem trava deixaria mensagens simultâneas passarem.
+    @Test
+    void limiteDeFrequencia_contaDepoisDeTravarOUsuario() {
+        User cadastrado = User.builder().id(9L).name("Maria").active(true).build();
+        when(userRepository.findByPhoneForUpdate("558899999999")).thenReturn(Optional.of(cadastrado));
+        when(sectorRepository.findByNameIgnoreCaseAndActiveTrue("TI")).thenReturn(Optional.of(sector));
+        when(serviceOrderService.create(any(), eq(ServiceOrderChannel.WHATSAPP))).thenReturn(mock(ServiceOrderResponseDTO.class));
+
+        intakeService.open(new WhatsAppServiceOrderCommand("TI", null, "x"), "558899999999", "Maria");
+
+        var ordem = inOrder(userRepository, serviceOrderRepository);
+        ordem.verify(userRepository).findByPhoneForUpdate("558899999999");
+        ordem.verify(serviceOrderRepository).countByRequesterIdAndChannelAndCreatedAtGreaterThanEqual(
+                eq(9L), eq(ServiceOrderChannel.WHATSAPP), any());
+        verify(userRepository, never()).findByPhone(any());
     }
 
     @Test
