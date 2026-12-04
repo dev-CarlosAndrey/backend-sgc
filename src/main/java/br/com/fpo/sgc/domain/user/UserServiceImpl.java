@@ -25,11 +25,18 @@ public class UserServiceImpl implements UserService {
     private final AuditLogService auditLogService;
     private final UserMapper userMapper;
 
+    // O nome é o login (RF01): dois usuários ativos com o mesmo nome impediriam os dois de entrar.
+    private static final String NAME_IN_USE =
+            "Já existe um usuário ativo com esse nome. Como o nome é usado no login, escolha outro (ex.: inclua o sobrenome).";
+
     @Override
     @Transactional
     public UserResponseDTO create(UserRequestDTO dto) {
         if (userRepository.existsByEmail(dto.email())) {
             throw new BusinessException("Já existe um usuário cadastrado com o e-mail: " + dto.email());
+        }
+        if (userRepository.existsByNameAndActiveTrue(dto.name())) {
+            throw new BusinessException(NAME_IN_USE);
         }
 
         String encodedPassword = passwordEncoder.encode(dto.password());
@@ -72,6 +79,9 @@ public class UserServiceImpl implements UserService {
 
         if (!user.getEmail().equalsIgnoreCase(dto.email()) && userRepository.existsByEmail(dto.email())) {
             throw new BusinessException("O e-mail informado já está em uso por outro usuário.");
+        }
+        if (Boolean.TRUE.equals(user.getActive()) && userRepository.existsByNameAndActiveTrueAndIdNot(dto.name(), id)) {
+            throw new BusinessException(NAME_IN_USE);
         }
 
         user.setName(dto.name());
@@ -151,17 +161,16 @@ public class UserServiceImpl implements UserService {
 
     // O login busca por name (RF01, campo "name" é o username) esperando um único usuário ativo por nome
     // (UserDetailsServiceCustom/AuthController usam findByNameAndActiveTrue, que lança
-    // NonUniqueResultException se houver mais de um). "name" não tem UNIQUE no banco, então nada impede
-    // duas pessoas reais de serem cadastradas com o mesmo nome — mas aqui, na criação automática via
-    // WhatsApp, o nome vem sem curadoria nenhuma (é o nome de exibição do contato no WhatsApp da pessoa),
-    // então o risco de colidir com um usuário já cadastrado é real (ex.: duas pessoas chamadas "Andrey").
-    // Por isso, diferente do cadastro manual (create()), aqui sempre conferimos antes de usar o nome puro.
+    // NonUniqueResultException se houver mais de um). O cadastro e a edição pelo painel recusam nome
+    // repetido entre ativos (create/update). Aqui, na criação automática via WhatsApp, o nome vem sem
+    // curadoria (é o nome de exibição do contato), então, em vez de recusar, acrescentamos o telefone,
+    // que é único, quando o nome já está em uso (ex.: duas pessoas chamadas "Andrey").
     private String resolveUniqueName(String displayName, String phone) {
         String base = (displayName != null && !displayName.isBlank()) ? displayName.trim() : null;
         if (base == null) {
             return "Contato WhatsApp " + phone;
         }
-        boolean collidesWithExistingLogin = userRepository.findByNameAndActiveTrue(base).isPresent();
+        boolean collidesWithExistingLogin = userRepository.existsByNameAndActiveTrue(base);
         return collidesWithExistingLogin ? base + " (WhatsApp " + phone + ")" : base;
     }
 }
