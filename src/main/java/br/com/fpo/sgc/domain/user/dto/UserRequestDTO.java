@@ -15,7 +15,8 @@ public record UserRequestDTO(
         @Email(message = "E-mail em formato inválido")
         String email,
 
-        @NotBlank(message = "A senha é obrigatória")
+        // Obrigatória só no cadastro (conferido em UserServiceImpl.create). Na edição, nula mantém a
+        // senha atual, como o painel envia quando o campo fica em branco.
         @Size(min = 6, message = "A senha deve ter no mínimo 6 caracteres")
         String password,
 
