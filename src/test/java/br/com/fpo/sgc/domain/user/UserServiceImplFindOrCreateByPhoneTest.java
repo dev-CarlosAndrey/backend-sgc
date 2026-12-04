@@ -26,7 +26,7 @@ class UserServiceImplFindOrCreateByPhoneTest {
         passwordEncoder = mock(PasswordEncoder.class);
         service = new UserServiceImpl(userRepository, passwordEncoder, mock(AuditLogService.class), null);
         when(passwordEncoder.encode(any())).thenReturn("hash");
-        when(userRepository.findByNameAndActiveTrue(any())).thenReturn(Optional.empty());
+        when(userRepository.existsByNameAndActiveTrue(any())).thenReturn(false);
     }
 
     @Test
@@ -75,8 +75,7 @@ class UserServiceImplFindOrCreateByPhoneTest {
     @Test
     void nomeDoContatoColideComUsuarioAtivoExistente_desambiguaComOTelefone() {
         when(userRepository.findByPhone("558899999999")).thenReturn(Optional.empty());
-        when(userRepository.findByNameAndActiveTrue("Andrey"))
-                .thenReturn(Optional.of(User.builder().id(2L).name("Andrey").build()));
+        when(userRepository.existsByNameAndActiveTrue("Andrey")).thenReturn(true);
         when(userRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         User result = service.findOrCreateByPhone("558899999999", "Andrey");

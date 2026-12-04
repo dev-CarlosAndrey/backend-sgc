@@ -15,6 +15,13 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
     Optional<User> findByNameAndActiveTrue(String name);
+
+    // O campo name é o login (RF01) e precisa ser único entre os usuários ativos: o login usa
+    // findByNameAndActiveTrue, que falha se houver dois ativos com o mesmo nome. A comparação usa a
+    // collation da coluna, a mesma do login. Não há UNIQUE no banco de propósito: com a exclusão lógica,
+    // um usuário inativo pode ter o mesmo nome de um ativo.
+    boolean existsByNameAndActiveTrue(String name);
+    boolean existsByNameAndActiveTrueAndIdNot(String name, Long id);
     Optional<User> findByPhone(String phone);
 
     // SELECT ... FOR UPDATE: serializa as aberturas de OS de um mesmo número pelo WhatsApp, para o limite
