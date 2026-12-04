@@ -32,6 +32,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponseDTO create(UserRequestDTO dto) {
+        if (dto.password() == null || dto.password().isBlank()) {
+            throw new BusinessException("A senha é obrigatória no cadastro do usuário.");
+        }
         if (userRepository.existsByEmail(dto.email())) {
             throw new BusinessException("Já existe um usuário cadastrado com o e-mail: " + dto.email());
         }
